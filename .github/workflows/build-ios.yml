@@ -1,0 +1,140 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    # Only app changes cost a build (macOS minutes are limited).
+    paths-ignore:
+      - '**.md'
+      - '.gitignore'
+      - 'scripts/make-icon.ps1'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUNDLE_ID: com.huzaifa.goodbyedpi
+  BASE_URL: https://huzaifaazhar.github.io/goodbyedpi-ios
+
+jobs:
+  build-ipa:
+    name: Build unsigned IPA (TrollStore)
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Select latest stable Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Fetch and build byedpi + hev-socks5-tunnel
+        run: bash scripts/fetch-vendor.sh
+
+      - name: Generate Xcode project
+        run: |
+          xcodegen generate
+          xcodebuild -version
+
+      - name: Build archive (unsigned)
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild archive \
+            -project GoodbyeDPI.xcodeproj \
+            -scheme GoodbyeDPI \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/GoodbyeDPI.xcarchive \
+            -quiet \
+            BASE_BUNDLE_ID="$BUNDLE_ID" \
+            MARKETING_VERSION="1.0.${{ github.run_number }}" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build/xcodebuild.log
+
+      - name: Show compiler errors
+        if: failure()
+        run: |
+          grep -E "error:|fatal error|duplicate symbol|Undefined symbols" -A3 build/xcodebuild.log | head -200 || true
+
+      - name: Package .ipa (ad hoc signed with entitlements)
+        run: |
+          set -euo pipefail
+          APP_PATH="build/GoodbyeDPI.xcarchive/Products/Applications/GoodbyeDPI.app"
+          test -d "$APP_PATH"
+          test -d "$APP_PATH/PlugIns/GoodbyeDPITunnel.appex"
+          rm -rf build/Payload
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+
+          bash scripts/make-entitlements.sh "$BUNDLE_ID" build
+
+          # Sign nested code first, then the app.
+          codesign --force --sign - --entitlements build/tunnel.entitlements build/Payload/GoodbyeDPI.app/PlugIns/GoodbyeDPITunnel.appex
+          codesign --force --sign - --entitlements build/app.entitlements build/Payload/GoodbyeDPI.app
+          codesign -d --entitlements - build/Payload/GoodbyeDPI.app/PlugIns/GoodbyeDPITunnel.appex
+          codesign -d --entitlements - build/Payload/GoodbyeDPI.app
+
+          cd build
+          zip -qry GoodbyeDPI.ipa Payload
+          ls -lh GoodbyeDPI.ipa
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" Payload/GoodbyeDPI.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :NSExtension" Payload/GoodbyeDPI.app/PlugIns/GoodbyeDPITunnel.appex/Info.plist
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v5
+        # Artifact storage is shared across the account and can fill up; the release is the reliable download.
+        continue-on-error: true
+        with:
+          name: GoodbyeDPI-ios-ipa
+          path: build/GoodbyeDPI.ipa
+          retention-days: 14
+
+      - name: Publish "latest" release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest build/GoodbyeDPI.ipa \
+            --latest \
+            --target "$GITHUB_SHA" \
+            --title "Latest build #${{ github.run_number }}" \
+            --notes "Unsigned IPA built from ${GITHUB_SHA::7} on $(date -u '+%Y-%m-%d %H:%M UTC'). Install with TrollStore."
+
+      # ---- TrollApps / AltStore source, served from GitHub Pages (gh-pages branch) ----
+      - name: Build app source
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          rm -rf _source && mkdir -p _source
+          cp build/GoodbyeDPI.ipa _source/GoodbyeDPI.ipa
+          cp App/Assets.xcassets/AppIcon.appiconset/AppIcon.png _source/icon.png
+          git log -1 --pretty=%B | grep -v '^Claude-Session:' > "$RUNNER_TEMP/changelog.txt" || true
+          python3 scripts/make_source.py _source build/GoodbyeDPI.ipa "1.0.${{ github.run_number }}" "${{ github.run_number }}" "$BASE_URL" "$RUNNER_TEMP/changelog.txt"
+          touch _source/.nojekyll
+          ls -la _source
+
+      - name: Deploy source to GitHub Pages
+        if: github.ref == 'refs/heads/main'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./_source
+          force_orphan: true
