@@ -5,8 +5,8 @@ struct TunnelSettings: Codable, Equatable {
     /// byedpi desync arguments, e.g. "--split 2". Listen address and port are added by the tunnel.
     var arguments: String = Strategy.split2.arguments
     var dns: DNSChoice = .cloudflare
-    /// Refuse UDP so QUIC falls back to TCP (like GoodbyeDPI's -q). Breaks calls and games while on.
-    var blockUDP: Bool = false
+    /// Refuse UDP so QUIC falls back to TCP (GoodbyeDPI's -q, part of -9). Breaks calls and games while on.
+    var blockUDP: Bool = true
 
     static let providerKey = "settings"
 
@@ -26,24 +26,24 @@ struct TunnelSettings: Codable, Equatable {
 
 /// byedpi presets. Only socket-level methods: byedpi's fake-packet options don't exist on Apple platforms.
 enum Strategy: String, CaseIterable, Identifiable, Codable {
-    case split2, split1, disorder1, custom
+    case split2, disorder2, split1, custom
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .split2: "Split at byte 2"
+        case .disorder2: "Split at byte 2, reversed"
         case .split1: "Split at byte 1"
-        case .disorder1: "Split and reorder"
         case .custom: "Custom"
         }
     }
 
     var detail: String {
         switch self {
-        case .split2: "Worked on Nayatel in testing. Start here."
+        case .split2: "Closest to Windows -9 that works here. Start here."
+        case .disorder2: "Like -9's reverse order. Less reliable on PTCL."
         case .split1: "Same idea, smaller first piece."
-        case .disorder1: "Sends the second piece first."
         case .custom: "Your own byedpi arguments."
         }
     }
@@ -51,8 +51,8 @@ enum Strategy: String, CaseIterable, Identifiable, Codable {
     var arguments: String {
         switch self {
         case .split2: "--split 2"
+        case .disorder2: "--disorder 2"
         case .split1: "--split 1"
-        case .disorder1: "--disorder 1"
         case .custom: ""
         }
     }

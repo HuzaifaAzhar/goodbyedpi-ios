@@ -219,7 +219,7 @@ struct ContentView: View {
             Toggle("Block QUIC", isOn: $tunnel.settings.blockUDP)
                 .tint(Theme.pine)
         } footer: {
-            Text("Like -q on Windows: apps fall back to HTTPS over TCP, which can be split. Calls and games that need UDP won't work while this is on.")
+            Text("On by default, like -q in Windows -9: apps fall back to HTTPS over TCP, which can be split. Calls and games that need UDP won't work while this is on.")
         }
     }
 
