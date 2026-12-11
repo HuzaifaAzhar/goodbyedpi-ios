@@ -7,6 +7,8 @@ struct TunnelSettings: Codable, Equatable {
     var dns: DNSChoice = .cloudflare
     /// Refuse UDP so QUIC falls back to TCP (GoodbyeDPI's -q, part of -9). Breaks calls and games while on.
     var blockUDP: Bool = true
+    /// Send decoy requests first (GoodbyeDPI's --wrong-chksum and --wrong-seq, part of -9). See FakePackets.h.
+    var fakePackets: Bool = false
 
     static let providerKey = "settings"
 
@@ -22,9 +24,24 @@ struct TunnelSettings: Codable, Equatable {
               let decoded = try? JSONDecoder().decode(TunnelSettings.self, from: data) else { return nil }
         self = decoded
     }
+
+    /// Settings saved by an older version lack the newer fields; those keep their defaults.
+    init(from decoder: Decoder) throws {
+        self.init()
+        let saved = try decoder.container(keyedBy: CodingKeys.self)
+        arguments = try saved.decodeIfPresent(String.self, forKey: .arguments) ?? arguments
+        dns = try saved.decodeIfPresent(DNSChoice.self, forKey: .dns) ?? dns
+        blockUDP = try saved.decodeIfPresent(Bool.self, forKey: .blockUDP) ?? blockUDP
+        fakePackets = try saved.decodeIfPresent(Bool.self, forKey: .fakePackets) ?? fakePackets
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case arguments, dns, blockUDP, fakePackets
+    }
 }
 
-/// byedpi presets. Only socket-level methods: byedpi's fake-packet options don't exist on Apple platforms.
+/// byedpi presets. Only socket-level methods: byedpi's own fake-packet options don't exist on Apple platforms,
+/// so `TunnelSettings.fakePackets` adds them separately and works with any of these.
 enum Strategy: String, CaseIterable, Identifiable, Codable {
     case split2, disorder2, split1, custom
 
@@ -113,8 +130,15 @@ enum Shared {
     /// Set by the tunnel when it fails to start, read by the app.
     static let lastErrorKey = "lastTunnelError"
 
-    /// Message the app sends to read traffic counters; the reply is four little-endian UInt64s.
+    /// Message the app sends to read the tunnel's state. The reply is little-endian UInt64s: packets and bytes to
+    /// apps, packets and bytes from apps, then the fake packet state, count and errno (see FakePackets.h).
     static let statsMessage = Data("stats".utf8)
+
+    /// Where the tunnel waits for the raw sockets that fake packets need.
+    static var rawSocketPath: String? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
+            .appendingPathComponent("raw.sock").path
+    }
 
     /// Splits a command line into words, honouring "double" and 'single' quotes.
     static func splitArguments(_ line: String) -> [String] {

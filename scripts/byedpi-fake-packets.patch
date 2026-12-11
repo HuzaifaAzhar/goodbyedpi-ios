@@ -1,0 +1,25 @@
+Calls Tunnel/FakePackets.c before the first bytes of each request byedpi desyncs.
+
+diff --git a/desync.c b/desync.c
+index ba7885c..6e1c59c 100644
+--- a/desync.c
++++ b/desync.c
+@@ -517,6 +517,8 @@ static void tamp(char *buffer, size_t bfsize, ssize_t *n,
+ }
+ 
+ 
++void gdpi_fake_before_request(int fd, const char *data, size_t length);
++
+ ssize_t desync(struct poolhd *pool, 
+         struct eval *val, struct buffer *buff, ssize_t *np, bool *wait)
+ {
+@@ -547,6 +549,9 @@ ssize_t desync(struct poolhd *pool,
+         tamp(buffer, bfsize, np, &dp, &info);
+     }
+     ssize_t n = *np;
++    if (!skip && !part_skip && !offset) {
++        gdpi_fake_before_request(sfd, buffer, n);
++    }
+     
+     long lp = offset;
+     struct part part;

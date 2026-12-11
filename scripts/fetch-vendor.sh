@@ -17,6 +17,7 @@ mkdir -p "$VENDOR/hev/include" "$VENDOR/hev/lib"
 
 git clone --depth 1 --branch "$BYEDPI_REF" https://github.com/hufrea/byedpi "$VENDOR/byedpi"
 rm -rf "$VENDOR/byedpi/.git"
+patch -p1 -d "$VENDOR/byedpi" < "$ROOT/scripts/byedpi-fake-packets.patch"
 
 git clone --depth 1 --branch "$HEV_REF" --recursive --shallow-submodules \
   https://github.com/heiher/hev-socks5-tunnel "$WORK/hev"

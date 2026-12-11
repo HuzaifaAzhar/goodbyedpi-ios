@@ -42,6 +42,7 @@ struct ContentView: View {
             if tunnel.needsReconnect { reconnectSection }
             if tunnel.isOn { trafficSection }
             strategySection
+            fakeSection
             dnsSection
             udpSection
         }
@@ -149,6 +150,9 @@ struct ContentView: View {
         Section("Traffic") {
             LabeledContent("Downloaded", value: Self.bytes(tunnel.received))
             LabeledContent("Uploaded", value: Self.bytes(tunnel.sent))
+            if let fakes = tunnel.fakeStatus {
+                LabeledContent("Fake packets", value: fakes)
+            }
             if let since = tunnel.connectedSince {
                 LabeledContent("On for") {
                     Text(since, style: .timer).monospacedDigit()
@@ -192,6 +196,15 @@ struct ContentView: View {
             Text("How to split")
         } footer: {
             Text("Runs byedpi with: \(tunnel.settings.arguments.isEmpty ? "(nothing yet)" : tunnel.settings.arguments)")
+        }
+    }
+
+    private var fakeSection: some View {
+        Section {
+            Toggle("Fake packets", isOn: $tunnel.settings.fakePackets)
+                .tint(Theme.pine)
+        } footer: {
+            Text("Like --wrong-chksum and --wrong-seq in Windows -9: a decoy request for wikipedia.org goes out first, and only the filter takes it seriously. If you turn the VPN on from Settings, open this app once to start them.")
         }
     }
 

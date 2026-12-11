@@ -82,13 +82,19 @@ jobs:
           mkdir -p build/Payload
           cp -R "$APP_PATH" build/Payload/
 
+          # The root helper that opens raw sockets for fake packets.
+          xcrun --sdk iphoneos clang -arch arm64 -miphoneos-version-min=17.0 -std=gnu11 -Os -Wall \
+            -o build/Payload/GoodbyeDPI.app/raw-helper Helper/main.c Shared/RawHandoff.c
+
           bash scripts/make-entitlements.sh "$BUNDLE_ID" build
 
           # Sign nested code first, then the app.
+          codesign --force --sign - --identifier "$BUNDLE_ID.raw-helper" --entitlements build/helper.entitlements build/Payload/GoodbyeDPI.app/raw-helper
           codesign --force --sign - --entitlements build/tunnel.entitlements build/Payload/GoodbyeDPI.app/PlugIns/GoodbyeDPITunnel.appex
           codesign --force --sign - --entitlements build/app.entitlements build/Payload/GoodbyeDPI.app
           codesign -d --entitlements - build/Payload/GoodbyeDPI.app/PlugIns/GoodbyeDPITunnel.appex
           codesign -d --entitlements - build/Payload/GoodbyeDPI.app
+          codesign -d --entitlements - build/Payload/GoodbyeDPI.app/raw-helper
 
           cd build
           zip -qry GoodbyeDPI.ipa Payload

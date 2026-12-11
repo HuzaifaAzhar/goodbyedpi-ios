@@ -15,8 +15,15 @@ apps -> utun (packet tunnel) -> hev-socks5-tunnel -> byedpi (local SOCKS5, 127.0
 - **hev-socks5-tunnel** ([heiher/hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel), MIT) turns the
   tunnel's packets into SOCKS5 connections to byedpi.
 - **DNS** goes over HTTPS (Cloudflare by default) through the same tunnel, which gets past DNS-based blocks.
-- GoodbyeDPI's fake-packet options (`--wrong-seq`, `--wrong-chksum`) have no byedpi equivalent on Apple platforms.
-  `Block QUIC` is the equivalent of `-q`.
+- **Fake packets** (off by default) are GoodbyeDPI's `--wrong-chksum` and `--wrong-seq`. byedpi can't do them on Apple
+  platforms, so `Tunnel/FakePackets.c` does: right before byedpi sends a connection's first request, two decoys for
+  wikipedia.org go out with the same addresses and ports. The server drops both, one for its checksum and one for its
+  old sequence number; a filter that doesn't check reads the wrong site name.
+  - That takes raw sockets, which only root may open. The app runs a small root helper (`Helper/main.c`) that opens two
+    and exits; they're passed to the tunnel, which stays sandboxed. The app itself is not sandboxed because of this.
+  - The sequence number comes from XNU's private `TCP_INFO`.
+  - Turning the VPN on from Settings starts it without fakes until the app is opened.
+- `Block QUIC` is the equivalent of `-q`.
 
 ## Build
 

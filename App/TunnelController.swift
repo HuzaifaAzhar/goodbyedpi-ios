@@ -9,6 +9,8 @@ final class TunnelController: ObservableObject {
     @Published private(set) var sent: UInt64 = 0
     @Published private(set) var received: UInt64 = 0
     @Published private(set) var connectedSince: Date?
+    /// What fake packets are doing, or nil while they're off.
+    @Published private(set) var fakeStatus: String?
     /// Settings the running tunnel was started with; differs from `settings` after an edit.
     @Published private(set) var activeSettings: TunnelSettings?
 
@@ -21,6 +23,10 @@ final class TunnelController: ObservableObject {
     private var statsTimer: Timer?
     /// True from startVPNTunnel until the tunnel reports connected.
     private var awaitingStart = false
+    /// Raw socket set-up for the running tunnel: one attempt at a time, and not forever.
+    private var settingUpRawSockets = false
+    private var rawSocketAttempts = 0
+    private var rawSocketError: String?
 
     private static let settingsKey = "tunnelSettings"
     private static var tunnelBundleID: String { (Bundle.main.bundleIdentifier ?? "com.huzaifa.goodbyedpi") + ".tunnel" }
@@ -162,20 +168,64 @@ final class TunnelController: ObservableObject {
         statsTimer = nil
         sent = 0
         received = 0
+        fakeStatus = nil
+        rawSocketAttempts = 0
+        rawSocketError = nil
     }
 
     private func pollStats() {
         guard let session = manager?.connection as? NETunnelProviderSession else { return }
         try? session.sendProviderMessage(Shared.statsMessage) { [weak self] data in
-            guard let data, data.count >= 32 else { return }
-            let values = (0..<4).map { i in
+            guard let data, data.count >= 56 else { return }
+            let values = (0..<7).map { i in
                 data.subdata(in: i * 8..<(i + 1) * 8).withUnsafeBytes { UInt64(littleEndian: $0.loadUnaligned(as: UInt64.self)) }
             }
             Task { @MainActor in
                 // hev counts from the tunnel's side: tx = to apps, rx = from apps.
                 self?.received = values[1]
                 self?.sent = values[3]
+                self?.updateFakePackets(state: values[4], sent: values[5], error: values[6])
             }
+        }
+    }
+
+    // MARK: - Fake packets
+
+    /// The states are FakePackets.h's gdpi_fake_state.
+    private func updateFakePackets(state: UInt64, sent: UInt64, error: UInt64) {
+        guard isOn else { return }
+        let reason = error == 0 ? nil : String(cString: strerror(Int32(truncatingIfNeeded: error)))
+        switch state {
+        case 1:
+            fakeStatus = rawSocketError.map { "Not working: \($0)" } ?? "Starting"
+            setUpRawSockets()
+        case 2:
+            fakeStatus = reason.map { "Not sending: \($0)" } ?? "\(sent) sent"
+        case 3:
+            fakeStatus = "Not working: \(reason ?? "unknown error")"
+        default:
+            fakeStatus = nil
+        }
+    }
+
+    /// Has the root helper open raw sockets for the tunnel, which is waiting for them. Doing it whenever the app sees
+    /// that covers a VPN turned on from Settings, too.
+    private func setUpRawSockets() {
+        guard !settingUpRawSockets, rawSocketAttempts < 3 else { return }
+        guard let socketPath = Shared.rawSocketPath else {
+            rawSocketError = "no app group"
+            return
+        }
+        settingUpRawSockets = true
+        rawSocketAttempts += 1
+        let helperPath = Bundle.main.bundleURL.appendingPathComponent("raw-helper").path
+        Task {
+            rawSocketError = await Task.detached { () -> String? in
+                var message = [CChar](repeating: 0, count: 256)
+                let status = gdpi_set_up_raw_sockets(helperPath, socketPath, &message, message.count)
+                return status == 0 ? nil : String(cString: message)
+            }.value
+            settingUpRawSockets = false
         }
     }
 

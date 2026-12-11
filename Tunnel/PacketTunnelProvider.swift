@@ -18,6 +18,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         let settings = TunnelSettings(providerConfiguration: proto?.providerConfiguration) ?? TunnelSettings()
         Shared.groupDefaults.removeObject(forKey: Shared.lastErrorKey)
 
+        // If this fails, the tunnel still works without fakes, and the app shows why.
+        if settings.fakePackets { gdpi_fake_start(Shared.rawSocketPath ?? "") }
+
         // 1. byedpi
         var argv = ["ciadpi", "--ip", "127.0.0.1", "--port", String(Self.proxyPort)]
         if settings.blockUDP { argv.append("--no-udp") }
@@ -66,7 +69,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         guard messageData == Shared.statsMessage else { completionHandler?(nil); return }
         var txPackets = 0, txBytes = 0, rxPackets = 0, rxBytes = 0
         hev_socks5_tunnel_stats(&txPackets, &txBytes, &rxPackets, &rxBytes)
-        var values = [UInt64(txPackets), UInt64(txBytes), UInt64(rxPackets), UInt64(rxBytes)].map(\.littleEndian)
+        var fakeState: UInt64 = 0, fakesSent: UInt64 = 0, fakeError: UInt64 = 0
+        gdpi_fake_status(&fakeState, &fakesSent, &fakeError)
+        var values = [UInt64(txPackets), UInt64(txBytes), UInt64(rxPackets), UInt64(rxBytes),
+                      fakeState, fakesSent, fakeError].map(\.littleEndian)
         completionHandler?(Data(bytes: &values, count: values.count * MemoryLayout<UInt64>.size))
     }
 
