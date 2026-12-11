@@ -1,0 +1,49 @@
+{
+  "name": "GoodbyeDPI",
+  "identifier": "com.huzaifa.goodbyedpi.source",
+  "subtitle": "Personal build",
+  "description": "A personal GoodbyeDPI for iPhone. Runs byedpi inside an on-device VPN so the first packet of each connection is split and the filter can't read the site name. Encrypted DNS, optional QUIC blocking. Unofficial; not affiliated with the GoodbyeDPI project. Needs TrollStore for the VPN entitlement.",
+  "iconURL": "https://huzaifaazhar.github.io/goodbyedpi-ios/icon.png",
+  "website": "https://huzaifaazhar.github.io/goodbyedpi-ios",
+  "tintColor": "#12805C",
+  "apps": [
+    {
+      "name": "GoodbyeDPI",
+      "bundleIdentifier": "com.huzaifa.goodbyedpi",
+      "developerName": "Huzaifa Azhar",
+      "subtitle": "Split packets past the filter",
+      "localizedDescription": "A personal GoodbyeDPI for iPhone. Runs byedpi inside an on-device VPN so the first packet of each connection is split and the filter can't read the site name. Encrypted DNS, optional QUIC blocking. Unofficial; not affiliated with the GoodbyeDPI project. Needs TrollStore for the VPN entitlement.",
+      "iconURL": "https://huzaifaazhar.github.io/goodbyedpi-ios/icon.png",
+      "tintColor": "#12805C",
+      "category": "utilities",
+      "screenshotURLs": [],
+      "versions": [
+        {
+          "version": "1.0.5",
+          "buildVersion": "5",
+          "date": "2026-12-11T07:44:22Z",
+          "localizedDescription": "Fix the app not opening: an unsandboxed app must also be a platform-application\n\niOS 17 killed 1.0.4 at launch (\"outside of container && !i_can_has_debugger\").",
+          "downloadURL": "https://huzaifaazhar.github.io/goodbyedpi-ios/GoodbyeDPI.ipa",
+          "size": 267759,
+          "minOSVersion": "17.0"
+        }
+      ],
+      "version": "1.0.5",
+      "versionDate": "2026-12-11T07:44:22Z",
+      "versionDescription": "Fix the app not opening: an unsandboxed app must also be a platform-application\n\niOS 17 killed 1.0.4 at launch (\"outside of container && !i_can_has_debugger\").",
+      "downloadURL": "https://huzaifaazhar.github.io/goodbyedpi-ios/GoodbyeDPI.ipa",
+      "size": 267759,
+      "appPermissions": {
+        "entitlements": [
+          "com.apple.developer.networking.networkextension",
+          "com.apple.security.application-groups",
+          "platform-application",
+          "com.apple.private.security.no-sandbox",
+          "com.apple.private.persona-mgmt"
+        ],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}
