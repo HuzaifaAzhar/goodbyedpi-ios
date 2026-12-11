@@ -1,5 +1,4 @@
-#define __APPLE_USE_RFC_3542 1  // IPV6_PKTINFO
-#define _GNU_SOURCE 1           // the same, when tested on Linux
+#define _GNU_SOURCE 1  // struct in6_pktinfo, when tested on Linux
 
 #include "FakePackets.h"
 #include "../Shared/RawHandoff.h"
@@ -16,6 +15,11 @@
 #include <sys/uio.h>
 #include <sys/un.h>
 #include <unistd.h>
+
+#ifndef IPV6_PKTINFO
+// Apple's headers only define it under __APPLE_USE_RFC_3542, which Xcode's modules don't see.
+#define IPV6_PKTINFO 46
+#endif
 
 // From Vendor/byedpi: a ClientHello and an HTTP request, both for www.wikipedia.org.
 extern char tls_data[517];
