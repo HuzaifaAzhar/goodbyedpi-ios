@@ -7,6 +7,8 @@
 #
 # Fake packets need raw sockets, so the app also leaves the sandbox to run raw-helper as root
 # (TrollStore's "Root Helpers"). The tunnel extension keeps its sandbox.
+# iOS kills an unsandboxed app at launch ("outside of container") unless it's also a platform-application, and that
+# in turn needs exceptions for drawing (the two IOKit classes) and for the app's own data container.
 set -euo pipefail
 BUNDLE_ID="$1"
 OUT="$2"
@@ -35,10 +37,16 @@ PLIST
 }
 
 write "$OUT/app.entitlements" "$BUNDLE_ID" "
+  <key>platform-application</key>
+  <true/>
   <key>com.apple.private.security.no-sandbox</key>
   <true/>
   <key>com.apple.private.persona-mgmt</key>
-  <true/>"
+  <true/>
+  <key>com.apple.private.security.storage.AppDataContainers</key>
+  <true/>
+  <key>com.apple.security.exception.iokit-user-client-class</key>
+  <array><string>AGXDeviceUserClient</string><string>IOSurfaceRootUserClient</string></array>"
 write "$OUT/tunnel.entitlements" "$BUNDLE_ID.tunnel"
 
 cat > "$OUT/helper.entitlements" <<PLIST

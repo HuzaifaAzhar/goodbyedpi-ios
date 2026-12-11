@@ -53,6 +53,7 @@ app = {
         "entitlements": [
             "com.apple.developer.networking.networkextension",
             "com.apple.security.application-groups",
+            "platform-application",
             "com.apple.private.security.no-sandbox",
             "com.apple.private.persona-mgmt",
         ],
